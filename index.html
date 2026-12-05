@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="TAPINTO and Otsu interactive synthetic Gaussian mixture simulator"><title>TAPINTO × Otsu</title>
+<style>
+:root{color-scheme:light;--ink:#26343d;--muted:#65727d;--line:#e1e6ea;--paper:#fff;--bg:#f4f6f7;--teal:#258879}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Noto Sans TC",sans-serif}main{max-width:720px;margin:24px auto;padding:24px 30px;background:var(--paper);border:1px solid var(--line);border-radius:18px}h1{font-size:clamp(22px,5vw,29px);line-height:1.3;margin:8px 0}h2{font-size:18px;margin:0 0 12px}small,.caption{font-size:12px;color:var(--muted);display:block}.caption{margin:6px 0 12px}section{border-top:1px solid var(--line);padding:22px 0 8px}.formrow,.chart-header,.slider-label,.legendrow{display:flex;align-items:center;justify-content:space-between;gap:12px}.legendrow{justify-content:flex-start;flex-wrap:wrap;margin-top:8px}.legend{display:inline-flex;align-items:center;gap:6px;font-size:12px}.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}.kpis.two{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis strong{display:block;font-size:24px;font-variant-numeric:tabular-nums;line-height:1.5}.kpis>div{min-width:0}.kpis small{overflow-wrap:anywhere}svg{display:block;width:100%;height:auto;color:var(--ink)}svg text{font-size:10px;fill:currentColor}label{font-size:14px}input[type=range]{width:100%;margin:8px 0 18px;accent-color:var(--teal)}output{font-weight:600;font-variant-numeric:tabular-nums}select,button{font:inherit;border:1px solid #ccd5da;border-radius:8px;padding:9px 12px;background:#fff;color:var(--ink)}button{cursor:pointer}button.primary{background:#258879;color:#fff;border-color:#258879}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #258879;outline-offset:3px}.full{width:100%}.formrow{margin:12px 0}.chart-header{margin:8px 0}.track{height:13px;background:#edf0f2;border-radius:5px;overflow:hidden}.track div{height:100%}.retention-row{display:grid;grid-template-columns:74px 1fr 64px;align-items:center;gap:8px;margin:6px 0}.retention-row span{text-align:right;font-size:12px;font-variant-numeric:tabular-nums}.subgroup{margin-bottom:16px}.variancebar{display:flex;height:30px;border-radius:7px;overflow:hidden}table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:9px 5px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th:first-child,td:first-child{text-align:left}th{font-size:12px;color:var(--muted)}.pass{color:var(--teal);font-weight:650}.fail{color:var(--muted)}[hidden]{display:none!important}footer{margin-top:16px;font-size:12px;color:var(--muted)}@media(max-width:600px){body{background:#fff}main{margin:0;border:0;border-radius:0;padding:18px 15px}.kpis strong{font-size:21px}td,th{padding:8px 3px}.formrow{gap:8px}.formrow select{max-width:60%}}
+</style></head><body><main>
+<div class="formrow"><label for="view">示意器模式</label><select id="view"><option value="compare">TAPINTO × Otsu</option><option value="tap">TAPINTO 原始模式</option></select></div>
+<h1 id="heading"></h1><p class="caption" id="subtitle"></p>
+<select id="mode" class="full" aria-label="子群數量模式"><option value="random">隨機子群數量</option><option value="fixed">固定子群數量</option></select>
+<div class="formrow" id="fixed" hidden><label for="count">固定 H 子群數量</label><select id="count"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></div>
+<div class="kpis" id="kpis"></div><div id="density"></div><div class="legendrow" id="density-legend"></div><p class="caption">理論生成密度；切點由同一份實際模擬樣本計算。</p>
+<section><h2>生成參數控制</h2><div id="sliders"></div><div class="formrow"><label for="size">樣本數 n</label><select id="size"><option value="300">300</option><option value="1500">1,500</option><option value="10000">10,000</option></select></div><div class="formrow"><small id="seed"></small><button class="primary" id="reroll">↻ 重新隨機生成</button></div></section>
+<section><h2 id="objectives-title"></h2><div id="objectives"></div><p class="caption">橘色虛線：真實 H 比例；彩色圓點：目標函數最佳解。各圖縱軸獨立。</p></section>
+<section><h2>演算法效能比較</h2><div id="metrics"></div></section>
+<section id="retention-section"><h2>H 子群保留能力</h2><div class="kpis two" id="retention-kpis"></div><div id="retention"></div><p class="caption">保留率並非獨立分群成功率；選取全部資料可以達 100% 保留率。請搭配 Precision 及背景誤選率判讀。</p></section>
+<section><h2>高值母群體內部變異數分解</h2><div id="variance"></div><h2 style="margin-top:20px">各子群生成參數</h2><div id="components"></div></section>
+<button class="full" id="reset" style="margin-top:20px">重設所有參數</button><footer>互動式探索工具 · Gaussian 合成資料 · 不含 GMM、實際研究資料或科學驗證結論。所有運算於瀏覽器完成。</footer>
+</main><script>
+const DEFAULTS = {mode:"random",count:4,seed:42,p:20,spread:5,gap:1,scale:.8,imbalance:1,size:1500};
+function simulate({mode,count,seed,p,spread,gap,scale,imbalance,size}) {
+  let s=seed>>>0;
+  const u=()=>{s=(Math.imul(1664525,s)+1013904223)>>>0;return (s+.5)/4294967296};
+  const normal=()=>Math.sqrt(-2*Math.log(u()))*Math.cos(2*Math.PI*u());
+  const K=mode==="random"?2+Math.floor(u()*7):Number(count);
+  const n=Number(size);
+  const comp=Array.from({length:K},(_,j)=>({
+    m:gap+spread*(K===1?.5:(j+u()*.8)/K),
+    sd:.15+scale*(.2+.8*u()),
+    w:Math.exp(imbalance*3*(u()-.5))
+  }));
+  const sumw=comp.reduce((a,c)=>a+c.w,0);
+  comp.forEach(c=>c.w/=sumw);
+  let data=[];
+  const nh=Math.round(n*p/100);
+  for(let i=0;i<n;i++){
+    if(i>=nh){data.push({x:normal()*.65,y:0,j:-1});continue}
+    let r=u(),j=0;
+    while(j<K-1&&r>comp[j].w){r-=comp[j].w;j++}
+    data.push({x:comp[j].m+comp[j].sd*normal(),y:1,j})
+  }
+  data.sort((a,b)=>b.x-a.x);
+  let mean=0,m2=0,v=[],best=-1,k=3;
+  for(let i=0;i<n;i++){
+    const d=data[i].x-mean;
+    mean+=d/(i+1);
+    m2+=d*(data[i].x-mean);
+    const a=i>0?m2/i:0;
+    v.push(a);
+    if(i>=2&&a>best){best=a;k=i+1}
+  }
+  const tp=data.slice(0,k).reduce((a,d)=>a+d.y,0),fp=k-tp;
+  const recall=tp/nh,precision=tp/k,fpr=fp/(n-nh);
+  return {K,n,nh,comp,data,v,k,best,cut:data[k-1].x,recall,precision,fpr,
+    be:(1-recall+fpr)/2,
+    lo:Math.min(-3,...data.map(d=>d.x)),
+    hi:Math.max(3,...data.map(d=>d.x)),
+    within:comp.reduce((a,c)=>a+c.w*c.sd*c.sd,0),
+    between:comp.reduce((a,c)=>a+c.w*c.m*c.m,0)-comp.reduce((a,c)=>a+c.w*c.m,0)**2};
+}
+const dens=(x,m,s)=>Math.exp(-.5*((x-m)/s)**2)/(s*Math.sqrt(2*Math.PI));
+function densityPlot(sim,p){
+  const curves=Array.from({length:241},(_,i)=>{
+    const x=sim.lo+(sim.hi-sim.lo)*i/240;
+    return {x,l:(1-p/100)*dens(x,0,.65),
+      h:sim.comp.map(c=>p/100*c.w*dens(x,c.m,c.sd))};
+  });
+  const ymax=Math.max(...curves.map(c=>c.l+c.h.reduce((a,b)=>a+b,0)))*1.08;
+  return {curves,ymax};
+}
+function compareOtsu(sim) {
+  // sim is the frozen Issue #72 simulate() output, sorted descending.
+  const {data,n,nh,comp,k}=sim;
+  const total=data.reduce((a,d)=>a+d.x,0);
+  let pref=0,obest=-1,ok=1;
+  const ov=[];
+  for(let i=0;i<n;i++){
+    pref+=data[i].x;
+    const h=i+1,l=n-h;
+    const z=l>0?(h/n)*(l/n)*Math.pow(pref/h-(total-pref)/l,2):0;
+    ov.push(z);
+    if(l>0&&data[i].x>data[i+1].x&&z>obest){obest=z;ok=h}
+  }
+  function metrics(k){
+    const selected=data.slice(0,k),tp=selected.reduce((a,b)=>a+b.y,0);
+    const recall=tp/nh,precision=tp/k,fpr=(k-tp)/(n-nh),be=(1-recall+fpr)/2;
+    const sub=comp.map((_,j)=>{
+      const num=data.filter(d=>d.j===j).length,hit=selected.filter(d=>d.j===j).length;
+      return {num,hit,r:num?hit/num:null};
+    });
+    return {k,q:k/n,recall,precision,fpr,be,sub,
+      pass:recall>=.9&&precision>=.8&&be<=.1,
+      retained:sub.filter(d=>d.r!==null&&d.r>=.9).length};
+  }
+  const tap=metrics(k),otsu=metrics(ok);
+  tap.cut=data[k-1].x;
+  otsu.cut=(data[ok-1].x+data[ok].x)/2;
+  return {tap,otsu,ov,obest};
+}
+
+const $=id=>document.getElementById(id), colors=['#d28b46','#b56a91','#8d79b7','#c1a044','#ba6e55','#629d91','#a3885e','#81944a'];
+const teal='#258879',indigo='#647cc2',orange='#d28b46',blue='#7897b5';
+const pct=x=>(x*100).toFixed(2)+'%', fmt=(x,n=3)=>Number(x).toFixed(n);
+let cfg={...DEFAULTS},view='compare';
+const controls=[['p','高值母群體比例 p',5,50,5],['gap','H 與 L 的位置偏移',0,5,.1],['spread','H 內部子群分散程度',0,10,.1],['scale','子群內部變異尺度',.1,2,.1],['imbalance','子群權重不均衡程度',0,2,.1]];
+$('sliders').innerHTML=controls.map(([k,l,a,b,s])=>'<label class="slider-label" for="'+k+'"><span>'+l+'</span><output id="'+k+'-value"></output></label><input type="range" id="'+k+'" min="'+a+'" max="'+b+'" step="'+s+'">').join('');
+const line=(x1,y1,x2,y2,stroke='currentColor',extra='')=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+stroke+'" '+extra+'/>';
+const txt=(x,y,s,extra='')=>'<text x="'+x+'" y="'+y+'" '+extra+'>'+s+'</text>';
+const path=(d,stroke,fill='none',extra='')=>'<path d="'+d+'" stroke="'+stroke+'" fill="'+fill+'" '+extra+'/>';
+const svg=(vb,body,label)=>'<svg viewBox="'+vb+'" role="img" aria-label="'+label+'" xmlns="http://www.w3.org/2000/svg">'+body+'</svg>';
+const legend=(c,label)=>'<span class="legend"><i style="background:'+c+'"></i>'+label+'</span>';
+const kpi=(label,value,sub='')=>'<div><small>'+label+'</small><strong>'+value+'</strong>'+(sub?'<small>'+sub+'</small>':'')+'</div>';
+function density(s,o){
+ const {curves,ymax}=densityPlot(s,cfg.p),xx=x=>35+300*(x-s.lo)/(s.hi-s.lo),yy=y=>181-153*y/ymax;
+ let z=txt(36,12,'加權機率密度');
+ for(const t of [0,.25,.5,.75,1]){const y=yy(t*ymax);z+=line(35,y,335,y,'currentColor','opacity=".09"')+txt(29,y+3,(t*ymax).toFixed(2),'text-anchor="end"')+txt(35+300*t,197,(s.lo+t*(s.hi-s.lo)).toFixed(1),'text-anchor="middle"')}
+ const trace=f=>curves.map((d,i)=>(i?'L':'M')+xx(d.x)+' '+yy(f(d))).join(' ');
+ const area=(f,c,opacity)=>path('M35 181 '+curves.map(d=>'L'+xx(d.x)+' '+yy(f(d))).join(' ')+' L335 181 Z',c,c,'fill-opacity="'+opacity+'" stroke-width="1.5"');
+ z+=area(d=>d.l,blue,.25);
+ s.comp.forEach((_,j)=>z+=area(d=>d.h[j],colors[j],.28));
+ z+=path(trace(d=>d.l+d.h.reduce((a,b)=>a+b,0)),'currentColor','none','stroke-width="1.4"');
+ z+=line(35,181,335,181,'currentColor','opacity=".4"')+line(xx(o.tap.cut),20,xx(o.tap.cut),185,teal,'stroke-width="2" stroke-dasharray="5 3"');
+ if(view==='compare')z+=line(xx(o.otsu.cut),20,xx(o.otsu.cut),185,indigo,'stroke-width="2" stroke-dasharray="2 3"');
+ z+=txt(185,217,'觀測數值 X','text-anchor="middle"');
+ return svg('0 0 350 220',z,'理論密度與樣本切點');
+}
+function objective(s,v,max,k,c,name,min){
+ let z=txt(38,12,name);
+ for(const t of [0,.25,.5,.75,1]){z+=line(38,174-145*t,335,174-145*t,'currentColor','opacity=".09"')+txt(32,177-145*t,(max*t).toFixed(2),'text-anchor="end"')+txt(38+297*t,192,Math.round(t*100)+'%','text-anchor="middle"')}
+ const truth=38+297*cfg.p/100,peak=38+297*k/s.n;
+ z+=line(truth,22,truth,174,orange,'stroke-dasharray="4 3" stroke-width="1.5"');
+ const d=Array.from({length:501},(_,i)=>{const j=Math.max(min,Math.floor(i/500*(s.n-1)));return(i?'L':'M')+(38+297*(j+1)/s.n)+' '+(174-145*v[j]/Math.max(max,1e-12))}).join(' ');
+ z+=path(d,c,'none','stroke-width="2"')+line(peak,29,peak,174,c,'stroke-dasharray="4 3" stroke-width="1.5"')+'<circle cx="'+peak+'" cy="29" r="4.5" fill="'+c+'"/>'+txt(185,212,'累積高值選取比例 q','text-anchor="middle"');
+ return svg('0 0 350 215',z,name);
+}
+const table=(head,rows)=>'<table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+function render(){
+ const s=simulate(cfg),o=compareOtsu(s),compare=view==='compare';
+ $('heading').textContent=compare?'TAPINTO × Otsu 多重異質生成模型示意器':'TAPINTO 多重異質生成模型示意器';
+ $('subtitle').textContent='Hierarchical Heterogeneous Mixture · '+(compare?'Comparative Interactive PoC':'Interactive PoC');
+ $('mode').value=cfg.mode;$('count').value=String(cfg.count);$('fixed').hidden=cfg.mode!=='fixed';$('size').value=String(cfg.size);$('view').value=view;
+ controls.forEach(([k])=>{$(k).value=cfg[k];$(k+'-value').textContent=k==='p'?cfg.p+'%':fmt(cfg[k],1)});
+ $('seed').textContent='Random seed: '+cfg.seed;
+ $('kpis').innerHTML=kpi('H 內部子群數',s.K)+kpi('真實 H 比例',cfg.p+'%')+kpi('樣本數',s.n.toLocaleString('en-US'));
+ $('density').innerHTML=density(s,o);
+ $('density-legend').innerHTML=legend(blue,'背景 L')+legend(teal,'TAPINTO 切點')+(compare?legend(indigo,'Otsu 切點'):'');
+ $('objectives-title').textContent=compare?'目標函數與最佳切點':'累積變異數曲線';
+ $('objectives').innerHTML='<div class="chart-header"><b>TAPINTO</b><small>最大值：'+fmt(s.best,4)+'</small></div>'+objective(s,s.v,s.best,s.k,teal,'Sample variance',2)+(compare?'<div class="chart-header"><b>Otsu</b><small>最大值：'+fmt(o.obest,4)+'</small></div>'+objective(s,o.ov,o.obest,o.otsu.k,indigo,'Between-class variance',0):'');
+ const metrics=[['選取比例',m=>pct(m.q)],['切點',m=>fmt(m.cut)],['比例絕對誤差',m=>fmt(Math.abs(m.q*100-cfg.p),2)+' pp'],['Recall',m=>pct(m.recall)],['Precision',m=>pct(m.precision)],['背景誤選率',m=>pct(m.fpr)],['Balanced Error',m=>pct(m.be)],['H4 嚴格成功條件',m=>'<span class="'+(m.pass?'pass':'fail')+'">'+(m.pass?'PASS':'FAIL')+'</span>']];
+ $('metrics').innerHTML=table(['指標','<span style="color:'+teal+'">TAPINTO</span>'].concat(compare?['<span style="color:'+indigo+'">Otsu</span>']:[]),metrics.map(([label,f])=>[label,f(o.tap)].concat(compare?[f(o.otsu)]:[])));
+ $('retention-section').hidden=!compare;
+ $('retention-kpis').innerHTML=kpi('TAPINTO 保留子群',o.tap.retained+'/'+s.K,'保留率達 90%')+kpi('Otsu 保留子群',o.otsu.retained+'/'+s.K,'保留率達 90%');
+ const bar=(m,c,label)=>'<div class="retention-row"><small>'+label+'</small><div class="track"><div style="width:'+((m.r??0)*100)+'%;background:'+c+'"></div></div><span>'+(m.r===null?'N/A':pct(m.r))+'</span></div>';
+ $('retention').innerHTML=s.comp.map((_,j)=>'<div class="subgroup"><div class="chart-header"><b>'+legend(colors[j],'H'+(j+1))+'</b><small>'+o.tap.sub[j].num+' 個真實樣本</small></div>'+bar(o.tap.sub[j],teal,'TAPINTO')+bar(o.otsu.sub[j],indigo,'Otsu')+'</div>').join('');
+ const total=s.within+s.between,w=100*s.within/total;
+ $('variance').innerHTML='<div class="variancebar"><div style="width:'+w+'%;background:'+blue+'"></div><div style="width:'+(100-w)+'%;background:'+orange+'"></div></div><div class="kpis two">'+kpi('Within-component variance',fmt(s.within),fmt(w,1)+'%')+kpi('Between-component variance',fmt(s.between),fmt(100-w,1)+'%')+'</div>';
+ $('components').innerHTML=table(['子群','平均值 μ','SD','H 內權重'],s.comp.map((c,j)=>[legend(colors[j],'H'+(j+1)),fmt(c.m),fmt(c.sd),pct(c.w)]));
+}
+controls.forEach(([k])=>$(k).addEventListener('input',e=>{cfg[k]=Number(e.target.value);render()}));
+for(const k of ['mode','count','size'])$(k).addEventListener('change',e=>{cfg[k]=k==='mode'?e.target.value:Number(e.target.value);render()});
+$('view').addEventListener('change',e=>{view=e.target.value;render()});
+$('reroll').addEventListener('click',()=>{cfg.seed++;render()});
+$('reset').addEventListener('click',()=>{cfg={...DEFAULTS};render()});
+render();
+
+</script></body></html>
